@@ -1,10 +1,10 @@
 export type Bindings = { DB: D1Database };
 
 export async function ensureSeeded(db: D1Database): Promise<void> {
+  await initSchema(db);
   const count = await db.prepare('SELECT COUNT(*) as c FROM materials').first();
   if (Number(count?.c) > 0) return;
 
-  await initSchema(db);
   await seedMaterials(db);
   await seedProjects(db);
 }
