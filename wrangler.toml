@@ -1,4 +1,4 @@
-name = "architect-ai-kenya"
+name = "architect"
 main = "worker/index.ts"
 compatibility_date = "2024-01-01"
 
@@ -8,6 +8,6 @@ ENVIRONMENT = "production"
 [[d1_databases]]
 binding = "DB"
 database_name = "architect-ai-db"
-database_id = "YOUR_D1_DATABASE_ID"
+database_id = "9ac7cc26-4a52-48ff-9991-b4a997400914"
 
 # After first deploy, update database_id from: wrangler d1 list
