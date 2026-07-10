@@ -1,18 +1,15 @@
 import { Hono } from 'hono';
-import { Bindings, ensureSeeded } from '../db';
+import { Bindings } from '../db';
 
 export const projectsRoutes = new Hono<{ Bindings: Bindings }>();
 
 projectsRoutes.get('/', async (c) => {
-  const db = c.env.DB;
-  await ensureSeeded(db);
-  const rows = await db.prepare('SELECT * FROM projects ORDER BY updated_at DESC').all();
+  const rows = await c.env.DB.prepare('SELECT * FROM projects ORDER BY updated_at DESC').all();
   return c.json(rows.results);
 });
 
 projectsRoutes.get('/stats', async (c) => {
   const db = c.env.DB;
-  await ensureSeeded(db);
   const total = await db.prepare('SELECT COUNT(*) as c FROM projects').first();
   const active = await db.prepare("SELECT COUNT(*) as c FROM projects WHERE status IN ('in_progress','review','construction')").first();
   const totalCost = await db.prepare('SELECT COALESCE(SUM(estimated_cost_kes),0) as t FROM projects').first();

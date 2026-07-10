@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
-import { Bindings, ensureSeeded } from '../db';
+import { Bindings } from '../db';
 
 export const costsRoutes = new Hono<{ Bindings: Bindings }>();
 
 costsRoutes.get('/project/:projectId', async (c) => {
-  await ensureSeeded(c.env.DB);
   const rows = await c.env.DB.prepare('SELECT * FROM cost_estimates WHERE project_id=? ORDER BY category ASC').bind(c.req.param('projectId')).all();
   return c.json(rows.results);
 });

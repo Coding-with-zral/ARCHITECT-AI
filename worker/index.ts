@@ -8,6 +8,7 @@ import { structuralRoutes } from './routes/structural';
 import { energyRoutes } from './routes/energy';
 import { interiorRoutes } from './routes/interior';
 import { countiesRoutes } from './routes/counties';
+import { ensureSeeded } from './db';
 
 export type Bindings = {
   DB: D1Database;
@@ -23,6 +24,15 @@ app.use('/api/*', cors({
   allowHeaders: ['Content-Type'],
 }));
 
+app.use('/api/*', async (c, next) => {
+  try {
+    await ensureSeeded(c.env.DB);
+  } catch (e) {
+    console.error('ensureSeeded failed:', e);
+  }
+  await next();
+});
+
 app.route('/api/projects', projectsRoutes);
 app.route('/api/floorplans', floorPlansRoutes);
 app.route('/api/costs', costsRoutes);
@@ -34,9 +44,13 @@ app.route('/api/counties', countiesRoutes);
 
 app.get('/api/health', async (c) => {
   const db = c.env.DB;
-  const m = await db.prepare('SELECT COUNT(*) as c FROM materials').first();
-  const p = await db.prepare('SELECT COUNT(*) as c FROM projects').first();
-  return c.json({ status: 'ok', materials: m?.c, projects: p?.c, timestamp: new Date().toISOString() });
+  try {
+    const m = await db.prepare('SELECT COUNT(*) as c FROM materials').first();
+    const p = await db.prepare('SELECT COUNT(*) as c FROM projects').first();
+    return c.json({ status: 'ok', materials: m?.c, projects: p?.c, timestamp: new Date().toISOString() });
+  } catch (e) {
+    return c.json({ status: 'error', message: String(e) }, 500);
+  }
 });
 
 app.get('*', async (c) => {

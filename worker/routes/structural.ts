@@ -1,16 +1,14 @@
 import { Hono } from 'hono';
-import { Bindings, ensureSeeded } from '../db';
+import { Bindings } from '../db';
 
 export const structuralRoutes = new Hono<{ Bindings: Bindings }>();
 
 structuralRoutes.get('/project/:projectId', async (c) => {
-  await ensureSeeded(c.env.DB);
   const rows = await c.env.DB.prepare("SELECT * FROM structural_suggestions WHERE project_id=? ORDER BY CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 END ASC").bind(c.req.param('projectId')).all();
   return c.json(rows.results);
 });
 
 structuralRoutes.get('/analyze/:projectId', async (c) => {
-  await ensureSeeded(c.env.DB);
   const project = await c.env.DB.prepare('SELECT * FROM projects WHERE id=?').bind(c.req.param('projectId')).first() as any;
   if (!project) return c.json({ error: 'Not found' }, 404);
   const cd: Record<string, any> = {

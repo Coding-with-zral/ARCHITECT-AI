@@ -1,11 +1,10 @@
 import { Hono } from 'hono';
-import { Bindings, ensureSeeded } from '../db';
+import { Bindings } from '../db';
 
 export const materialsRoutes = new Hono<{ Bindings: Bindings }>();
 
 materialsRoutes.get('/', async (c) => {
   const db = c.env.DB;
-  await ensureSeeded(db);
   const category = c.req.query('category');
   const search = c.req.query('search');
   let sql = 'SELECT * FROM materials WHERE 1=1';

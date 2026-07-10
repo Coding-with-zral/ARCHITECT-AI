@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
-import { Bindings, ensureSeeded } from '../db';
+import { Bindings } from '../db';
 
 export const floorPlansRoutes = new Hono<{ Bindings: Bindings }>();
 
 floorPlansRoutes.get('/project/:projectId', async (c) => {
-  await ensureSeeded(c.env.DB);
   const db = c.env.DB;
   const rows = await db.prepare('SELECT * FROM floor_plans WHERE project_id=? ORDER BY floor_number ASC').bind(c.req.param('projectId')).all();
   return c.json(rows.results.map((r: any) => ({ ...r, rooms: JSON.parse(r.rooms_json || '[]') })));
