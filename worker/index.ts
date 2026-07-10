@@ -11,12 +11,13 @@ import { countiesRoutes } from './routes/counties';
 
 export type Bindings = {
   DB: D1Database;
+  ASSETS: Fetcher;
   ENVIRONMENT: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.use('*', cors({
+app.use('/api/*', cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type'],
@@ -39,7 +40,7 @@ app.get('/api/health', async (c) => {
 });
 
 app.get('*', async (c) => {
-  return c.text('ArchitectAI Kenya API - Deployed on Cloudflare Workers', 200);
+  return c.env.ASSETS.fetch(c.req.raw);
 });
 
 export default app;

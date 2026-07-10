@@ -10,4 +10,8 @@ binding = "DB"
 database_name = "architect-ai-db"
 database_id = "9ac7cc26-4a52-48ff-9991-b4a997400914"
 
-# After first deploy, update database_id from: wrangler d1 list
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"
