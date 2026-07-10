@@ -23,6 +23,11 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    load();
+  }, []);
+
+  const load = () => {
+    setLoading(true);
     Promise.all([api.projects.stats(), api.projects.list()])
       .then(([s, p]) => {
         setStats(s as Stats);
@@ -30,10 +35,15 @@ export default function Dashboard() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  };
 
   if (loading) return <LoadingSkeleton />;
-  if (!stats) return <div className="text-center py-20 text-surface-500">Failed to load dashboard</div>;
+  if (!stats) return (
+    <div className="text-center py-20">
+      <p className="text-surface-500 mb-4">Failed to load dashboard</p>
+      <button className="btn-primary" onClick={load}>Retry</button>
+    </div>
+  );
 
   const statusData = Object.entries(stats.projects_by_status).map(([name, value]) => ({
     name: name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),

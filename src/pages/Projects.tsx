@@ -31,6 +31,8 @@ export default function Projects() {
   const [showForm, setShowForm] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [filter, setFilter] = useState({ status: '', type: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const emptyForm: Omit<Project, 'id' | 'created_at' | 'updated_at'> = {
     name: '', description: '', project_type: 'residential', status: 'draft',
@@ -41,7 +43,9 @@ export default function Projects() {
   const [form, setForm] = useState(emptyForm);
 
   const loadProjects = () => {
-    api.projects.list().then(p => setProjects(p as Project[])).catch(console.error).finally(() => setLoading(false));
+    api.projects.list().then(p => setProjects(p as Project[]))
+      .catch(err => setError('Failed to load projects'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadProjects(); }, []);
@@ -54,6 +58,8 @@ export default function Projects() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setError(null);
     try {
       if (editingProject) {
         await api.projects.update(editingProject.id, form);
@@ -65,14 +71,20 @@ export default function Projects() {
       setForm(emptyForm);
       loadProjects();
     } catch (err) {
-      console.error(err);
+      setError(`Failed to ${editingProject ? 'update' : 'create'} project. Please try again.`);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this project?')) return;
-    await api.projects.delete(id);
-    loadProjects();
+    try {
+      await api.projects.delete(id);
+      loadProjects();
+    } catch (err) {
+      setError('Failed to delete project');
+    }
   };
 
   const handleEdit = (project: Project) => {
@@ -109,6 +121,13 @@ export default function Projects() {
           + New Project
         </button>
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {error}
+          <button className="ml-2 font-medium" onClick={() => setError(null)}>Dismiss</button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-4">
@@ -262,7 +281,9 @@ export default function Projects() {
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t border-surface-200">
                 <button type="button" className="btn-secondary" onClick={() => { setShowForm(false); setEditingProject(null); }}>Cancel</button>
-                <button type="submit" className="btn-primary">{editingProject ? 'Update Project' : 'Create Project'}</button>
+                <button type="submit" className="btn-primary" disabled={submitting}>
+                  {submitting ? 'Saving...' : (editingProject ? 'Update Project' : 'Create Project')}
+                </button>
               </div>
             </form>
           </div>

@@ -39,34 +39,34 @@ export default function CostEstimator() {
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ category: 'foundation', item: '', quantity: 0, unit: 'pcs', unit_cost_kes: 0, supplier: '', notes: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     api.projects.list().then(p => {
       const list = p as Project[];
       setProjects(list);
       if (list.length > 0) setSelectedProject(list[0].id);
-    });
+    }).catch(() => setError('Failed to load projects'));
   }, []);
 
   useEffect(() => {
     if (selectedProject) {
       setLoading(true);
+      setError(null);
       Promise.all([
         api.costs.list(selectedProject),
         api.costs.summary(selectedProject),
       ]).then(([est, sum]) => {
         setEstimates(est as CostEstimate[]);
         setSummary(sum as CostSummary);
-      }).catch(console.error).finally(() => setLoading(false));
+      }).catch(() => setError('Failed to load cost data'))
+        .finally(() => setLoading(false));
     }
   }, [selectedProject]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.costs.create(selectedProject, form);
-    setShowForm(false);
-    setForm({ category: 'foundation', item: '', quantity: 0, unit: 'pcs', unit_cost_kes: 0, supplier: '', notes: '' });
-    // Reload
+  const reloadCosts = async () => {
+    if (!selectedProject) return;
     const [est, sum] = await Promise.all([
       api.costs.list(selectedProject),
       api.costs.summary(selectedProject),
@@ -75,14 +75,31 @@ export default function CostEstimator() {
     setSummary(sum as CostSummary);
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject) { setError('Select a project first'); return; }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.costs.create(selectedProject, form);
+      setShowForm(false);
+      setForm({ category: 'foundation', item: '', quantity: 0, unit: 'pcs', unit_cost_kes: 0, supplier: '', notes: '' });
+      await reloadCosts();
+    } catch (err) {
+      setError('Failed to add cost item');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
-    await api.costs.delete(id);
-    const [est, sum] = await Promise.all([
-      api.costs.list(selectedProject),
-      api.costs.summary(selectedProject),
-    ]);
-    setEstimates(est as CostEstimate[]);
-    setSummary(sum as CostSummary);
+    if (!confirm('Delete this cost item?')) return;
+    try {
+      await api.costs.delete(id);
+      await reloadCosts();
+    } catch (err) {
+      setError('Failed to delete cost item');
+    }
   };
 
   const projectData = projects.find(p => p.id === selectedProject);
@@ -94,8 +111,15 @@ export default function CostEstimator() {
           <h1 className="text-3xl font-bold text-surface-900">Cost Estimator</h1>
           <p className="text-surface-500 mt-1">Estimate construction costs with Kenya market pricing</p>
         </div>
-        <button className="btn-primary" onClick={() => setShowForm(true)}>+ Add Cost Item</button>
+        <button className="btn-primary" disabled={!selectedProject} onClick={() => setShowForm(true)}>+ Add Cost Item</button>
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {error}
+          <button className="ml-2 font-medium" onClick={() => setError(null)}>Dismiss</button>
+        </div>
+      )}
 
       {/* Project Selector */}
       <select className="select-field w-72" value={selectedProject} onChange={e => setSelectedProject(e.target.value)}>
@@ -262,7 +286,9 @@ export default function CostEstimator() {
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button type="button" className="btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-                <button type="submit" className="btn-primary">Add Item</button>
+                <button type="submit" className="btn-primary" disabled={submitting}>
+                  {submitting ? 'Adding...' : 'Add Item'}
+                </button>
               </div>
             </form>
           </div>

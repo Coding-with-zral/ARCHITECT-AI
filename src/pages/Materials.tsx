@@ -33,6 +33,8 @@ export default function Materials() {
   const [selectedProject, setSelectedProject] = useState('');
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
   const [optimizations, setOptimizations] = useState<{ optimizations: Optimization[]; total_potential_savings_kes: number; recommendations: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [optimizing, setOptimizing] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -44,22 +46,32 @@ export default function Materials() {
       setCategories(c);
       setProjects(p as { id: string; name: string }[]);
       if ((p as { id: string }[]).length > 0) setSelectedProject((p as { id: string }[])[0].id);
-    }).finally(() => setLoading(false));
+    }).catch(() => setError('Failed to load materials'))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     if (filter.category || filter.search) {
       api.materials.list({ category: filter.category || undefined, search: filter.search || undefined })
-        .then(m => setMaterials(m as Material[]));
+        .then(m => setMaterials(m as Material[]))
+        .catch(() => {});
     } else {
-      api.materials.list().then(m => setMaterials(m as Material[]));
+      api.materials.list().then(m => setMaterials(m as Material[])).catch(() => {});
     }
   }, [filter]);
 
   const handleOptimize = async () => {
     if (!selectedProject) return;
-    const result = await api.materials.optimize(selectedProject);
-    setOptimizations(result as { optimizations: Optimization[]; total_potential_savings_kes: number; recommendations: string[] });
+    setOptimizing(true);
+    setError(null);
+    try {
+      const result = await api.materials.optimize(selectedProject);
+      setOptimizations(result as { optimizations: Optimization[]; total_potential_savings_kes: number; recommendations: string[] });
+    } catch (err) {
+      setError('Failed to run optimization analysis');
+    } finally {
+      setOptimizing(false);
+    }
   };
 
   const groupedMaterials = materials.reduce((acc, m) => {
@@ -74,6 +86,13 @@ export default function Materials() {
         <h1 className="text-3xl font-bold text-surface-900">Materials</h1>
         <p className="text-surface-500 mt-1">Kenyan construction materials catalog and optimization</p>
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {error}
+          <button className="ml-2 font-medium" onClick={() => setError(null)}>Dismiss</button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-surface-200">
@@ -180,7 +199,9 @@ export default function Materials() {
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
-              <button className="btn-primary" onClick={handleOptimize}>Analyze Costs</button>
+              <button className="btn-primary" disabled={optimizing || !selectedProject} onClick={handleOptimize}>
+                {optimizing ? 'Analyzing...' : 'Analyze Costs'}
+              </button>
             </div>
           </div>
 
