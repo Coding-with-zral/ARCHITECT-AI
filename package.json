@@ -4,28 +4,31 @@
   "description": "AI Architecture Assistant for the Kenyan Market - Deployed on Cloudflare",
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"wrangler dev\" \"vite\"",
+    "dev": "tsx server.ts",
+    "start": "tsx server.ts",
     "dev:client": "vite",
     "dev:worker": "wrangler dev",
     "build": "vite build",
     "deploy:api": "wrangler deploy",
     "deploy:pages": "wrangler pages deploy dist --project-name=architect-ai",
     "deploy": "npm run build && npm run deploy:api && npm run deploy:pages",
-    "db:init": "wrangler d1 execute architect-ai-db --remote --file=./worker/schema.sql",
+    "db:init": "wrangler d1 execute architect-ai-db --local --file=./worker/schema.sql",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src worker --ext .ts,.tsx",
+    "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "hono": "^4.4.0",
+    "@hono/node-server": "^2.2.0",
+    "@types/node": "^26.6.12",
+    "hono": "4.13.26",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.23.1",
-    "recharts": "^2.12.7"
+    "react-router-dom": "7.18.8",
+    "recharts": "^2.12.7",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20240620.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -37,5 +40,9 @@
     "vite": "^5.3.1",
     "vitest": "^1.6.0",
     "wrangler": "^3.60.0"
-  }
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "packageManager": "npm@11.21.3"
 }

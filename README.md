@@ -29,33 +29,23 @@ AI Architecture Assistant for the Kenyan market, deployed on Cloudflare.
 | Pages Builds | 500/month |
 | Custom Domains | 100/project |
 
-## Deploy to Cloudflare (One-Click)
+## Private workspace access and local review
 
-### Prerequisites
-1. Install Node.js 18+
-2. Create free [Cloudflare account](https://dash.cloudflare.com/sign-up)
+This app is a **single-owner workspace**, not a multi-tenant service or anonymous demo. All database and analysis APIs require a unique deployment-specific `ARCHITECT_ADMIN_TOKEN` (at least 32 characters, high entropy). Set this only as a server-side Worker secret after deployment approval; never embed it in frontend assets, Git, or a `VITE_` variable. An absent or weak secret returns HTTP 503 without touching D1. The sign-in screen keeps the supplied token in memory; locking or refreshing clears access. No cross-origin API access is allowed.
 
-### Setup
+For local testing, use Node 22.13+ and npm. The standalone server creates only a private in-memory SQLite database and binds localhost by default. To opt into bundled fictional demo records, set `ARCHITECT_SAMPLE_DATA=true` during local development; provide a unique local-only token through the environment. No sample data is loaded into deployed Workers.
 
 ```bash
-npm install
-npx wrangler login          # Login to Cloudflare
-npx wrangler d1 create architect-ai-db   # Create D1 database
+npm ci
+npm run lint
+npm test
+npm run build
+npx wrangler deploy --dry-run
 ```
 
-Update `wrangler.toml` with your database ID from the output above.
+The Worker never creates or seeds D1 during requests. `worker/schema.sql` contains only additive table definitions. `npm run db:init` explicitly targets local D1. Before any production release, review the schema against the actual existing D1 database and take an authorized backup; do not run remote initialization blindly. Configure an appropriate edge rate limit before exposing the workspace, protect account credentials, and retain the existing Worker name/binding. Bulk portfolio recalculation is disabled; a single project replacement requires explicit confirmation.
 
-```bash
-npm run db:init              # Create tables
-npm run build                # Build frontend
-npx wrangler pages deploy dist --project-name=architect-ai
-```
-
-### Local Development
-
-```bash
-npm run dev    # Starts Workers (port 8787) + Vite (port 5173)
-```
+The `architect` and `architectbuild` Worker names must remain separate. Production deployment is a distinct approved operation; this review does not deploy or modify live data. For a public marketing demo, use a separate synthetic, read-only release without the private database binding.
 
 ## Project Structure
 
