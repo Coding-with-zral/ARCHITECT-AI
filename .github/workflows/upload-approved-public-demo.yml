@@ -1,0 +1,41 @@
+name: Upload approved Architect public demo version
+on:
+  push:
+    branches: [release/architect-public-demo-20261229]
+    paths: ['.github/workflows/upload-approved-public-demo.yml']
+permissions:
+  contents: read
+jobs:
+  upload-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '750e1d5b16058fca94eb9d1be9e27313e7a5cc0c'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint && npm test -- --maxWorkers=2 && npm run build
+      - name: Check exact Worker and asset-only bindings
+        run: |
+          python - <<'PY'
+          import tomllib
+          c=tomllib.load(open('wrangler.toml','rb'))
+          assert c['name']=='architect'
+          assert c['main']=='worker/public-demo.ts'
+          assert set(c.keys())=={'name','main','compatibility_date','workers_dev','assets'}
+          assert c['assets']['directory']=='./dist' and c['assets']['binding']=='ASSETS'
+          PY
+          ./node_modules/.bin/wrangler deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Upload version only (no production traffic)
+        run: ./node_modules/.bin/wrangler versions upload --config wrangler.toml --tag demo-750e1d5 --message "Approved fictional public demo 750e1d5b16058fca94eb9d1be9e27313e7a5cc0c"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '72e2e322ec1c23d1c20de1f2b0cf8cb5'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HAUZRAL_TEMP_DEMO_DEPLOY_20261229 }}
+          WRANGLER_SEND_METRICS: 'false'
