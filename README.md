@@ -33,7 +33,7 @@ AI Architecture Assistant for the Kenyan market, deployed on Cloudflare.
 
 This app is a **single-owner workspace**, not a multi-tenant service or anonymous demo. All database and analysis APIs require a unique deployment-specific `ARCHITECT_ADMIN_TOKEN` (at least 32 characters, high entropy). Set this only as a server-side Worker secret after deployment approval; never embed it in frontend assets, Git, or a `VITE_` variable. An absent or weak secret returns HTTP 503 without touching D1. The sign-in screen keeps the supplied token in memory; locking or refreshing clears access. No cross-origin API access is allowed.
 
-For local testing, use Node 22.13+ and npm. The standalone server creates only a private in-memory SQLite database and binds localhost by default. To opt into bundled fictional demo records, set `ARCHITECT_SAMPLE_DATA=true` during local development; provide a unique local-only token through the environment. No sample data is loaded into deployed Workers.
+For local testing, use Node 22.19+ and npm. The standalone server creates only a private in-memory SQLite database and binds localhost by default. To opt into bundled fictional demo records, set `ARCHITECT_SAMPLE_DATA=true` during local development; provide a unique local-only token through the environment. No sample data is loaded into deployed Workers.
 
 ```bash
 npm ci
