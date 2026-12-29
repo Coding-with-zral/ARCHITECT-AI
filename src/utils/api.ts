@@ -1,4 +1,4 @@
-const BASE = import.meta.env.DEV ? 'http://localhost:8787/api' : '/api';
+const BASE = '/api';
 
 async function fetchJson<T>(url: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${url}`, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -20,27 +20,34 @@ export const api = {
     list: (pid: string) => fetchJson<any[]>(`/floorplans/project/${pid}`),
     create: (pid: string, data: any) => fetchJson<any>(`/floorplans/project/${pid}`, { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: any) => fetchJson<any>(`/floorplans/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    delete: (id: string) => fetchJson<void>(`/floorplans/${id}`, { method: 'DELETE' }),
   },
   costs: {
     list: (pid: string) => fetchJson<any[]>(`/costs/project/${pid}`),
     create: (pid: string, data: any) => fetchJson<any>(`/costs/project/${pid}`, { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: string, data: any) => fetchJson<any>(`/costs/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: string) => fetchJson<void>(`/costs/${id}`, { method: 'DELETE' }),
     summary: (pid: string) => fetchJson<any>(`/costs/summary/${pid}`),
   },
   materials: {
-    list: (params?: { category?: string; search?: string }) => {
+    list: (params?: { category?: string; search?: string; eco?: boolean; in_stock?: boolean }) => {
       const q = new URLSearchParams();
       if (params?.category) q.set('category', params.category);
       if (params?.search) q.set('search', params.search);
+      if (params?.eco) q.set('eco', '1');
+      if (params?.in_stock) q.set('in_stock', '1');
       const qs = q.toString();
       return fetchJson<any[]>(`/materials${qs ? `?${qs}` : ''}`);
     },
+    create: (data: any) => fetchJson<any>('/materials', { method: 'POST', body: JSON.stringify(data) }),
     categories: () => fetchJson<string[]>('/materials/categories'),
     optimize: (pid: string) => fetchJson<any>(`/materials/optimize/${pid}`),
   },
   structural: {
     list: (pid: string) => fetchJson<any[]>(`/structural/project/${pid}`),
     analyze: (pid: string) => fetchJson<any>(`/structural/analyze/${pid}`),
+    create: (pid: string, data: any) => fetchJson<any>(`/structural/project/${pid}`, { method: 'POST', body: JSON.stringify(data) }),
+    delete: (id: string) => fetchJson<void>(`/structural/${id}`, { method: 'DELETE' }),
   },
   energy: { analyze: (data: any) => fetchJson<any>('/energy/analyze', { method: 'POST', body: JSON.stringify(data) }) },
   interior: {
@@ -48,4 +55,9 @@ export const api = {
     styles: (rt: string) => fetchJson<any>(`/interior/styles/${rt}`),
   },
   counties: { list: () => fetchJson<any[]>('/counties') },
+  insights: {
+    summary: () => fetchJson<any>('/insights'),
+    recalculate: (payload?: { project_id?: string; include_costs?: boolean; include_plans?: boolean }) =>
+      fetchJson<any>('/insights/recalculate', { method: 'POST', body: JSON.stringify(payload || {}) }),
+  },
 };

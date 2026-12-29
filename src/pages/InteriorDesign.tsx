@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../utils/api';
 import { formatKES, capitalizeFirst } from '../utils/formatters';
+import { useToast } from '../components/Toast';
 
 interface Suggestion {
   room_type: string;
@@ -14,15 +15,51 @@ interface Suggestion {
   tips: string[];
 }
 
+interface StyleOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
+interface ProjectOption {
+  id: string;
+  name: string;
+}
+
 const ROOM_TYPES = ['living', 'bedroom', 'kitchen', 'bathroom'];
 
 export default function InteriorDesign() {
+  const { notify } = useToast();
   const [selectedRoom, setSelectedRoom] = useState('living');
+  const [roomStyles, setRoomStyles] = useState<StyleOption[]>([]);
   const [selectedStyle, setSelectedStyle] = useState('');
   const [budgetLevel, setBudgetLevel] = useState('mid');
   const [areaSqm, setAreaSqm] = useState(25);
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [targetProject, setTargetProject] = useState('');
+  const [addingToBoq, setAddingToBoq] = useState(false);
+
+  useEffect(() => {
+    api.projects.list().then(p => {
+      const list = p as ProjectOption[];
+      setProjects(list);
+      if (list.length > 0) setTargetProject(list[0].id);
+    });
+  }, []);
+
+  useEffect(() => {
+    api.interior
+      .styles(selectedRoom)
+      .then(res => {
+        const list = (res?.styles || []) as StyleOption[];
+        setRoomStyles(list);
+        setSelectedStyle(list.length > 0 ? list[0].id : '');
+      })
+      .catch(() => setRoomStyles([]));
+  }, [selectedRoom]);
 
   const handleAnalyze = async () => {
     setLoading(true);
@@ -34,126 +71,204 @@ export default function InteriorDesign() {
         area_sqm: areaSqm,
       });
       setSuggestion(result as Suggestion);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      notify('Failed to load interior design plan', 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      handleAnalyze();
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [selectedRoom, selectedStyle, budgetLevel, areaSqm]);
+
+  const copyColor = async (hex: string) => {
+    try {
+      await navigator.clipboard.writeText(hex);
+      notify(`Copied swatch ${hex}`);
+    } catch {
+      notify(`Color code: ${hex}`, 'info');
+    }
+  };
+
+  const handleAddToProject = async () => {
+    if (!suggestion || !targetProject) return;
+    setAddingToBoq(true);
+    try {
+      await api.costs.create(targetProject, {
+        category: 'finishing',
+        item: `${capitalizeFirst(suggestion.room_type)} Interior (${capitalizeFirst(suggestion.selected_style)})`,
+        quantity: areaSqm,
+        unit: 'm2',
+        unit_cost_kes: Math.round(suggestion.estimated_cost_kes / Math.max(areaSqm, 1)),
+        supplier: suggestion.furniture[0]?.supplier || 'Local Artisans',
+        notes: `Palette: ${suggestion.colors.join(', ')}`,
+      });
+      notify('Interior fit-out estimate added to project BOQ');
+    } catch {
+      notify('Failed to add interior estimate', 'error');
+    } finally {
+      setAddingToBoq(false);
     }
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-surface-900">Interior Design</h1>
-        <p className="text-surface-500 mt-1">Get AI-powered interior design suggestions for your rooms</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-surface-900 tracking-tight">Interior Design</h1>
+        <p className="text-surface-500 mt-1 text-sm">
+          East African and contemporary room schemes with clickable palettes, local suppliers, and BOQ export.
+        </p>
       </div>
 
-      {/* Input Panel */}
-      <div className="card">
-        <h3 className="font-semibold text-surface-800 mb-4">Design Parameters</h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="bg-white rounded-xl border border-surface-200 p-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="label">Room Type</label>
-            <select className="select-field" value={selectedRoom} onChange={e => { setSelectedRoom(e.target.value); setSelectedStyle(''); }}>
+            <select
+              className="select-field text-sm"
+              value={selectedRoom}
+              onChange={e => setSelectedRoom(e.target.value)}
+            >
               {ROOM_TYPES.map(r => <option key={r} value={r}>{capitalizeFirst(r)}</option>)}
             </select>
           </div>
           <div>
-            <label className="label">Style (optional)</label>
-            <select className="select-field" value={selectedStyle} onChange={e => setSelectedStyle(e.target.value)}>
-              <option value="">Auto-select best</option>
-              {suggestion?.available_styles?.map(s => (
-                <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
-              )) || (
-                <>
-                  <option value="modern_minimalist">Modern Minimalist</option>
-                  <option value="swahili_contemporary">Swahili Contemporary</option>
-                  <option value="afro_modern">Afro Modern</option>
-                  <option value="tropical_retreat">Tropical Retreat</option>
-                  <option value="modern_luxury">Modern Luxury</option>
-                  <option value="modern_galley">Modern Galley</option>
-                  <option value="spa_inspired">Spa Inspired</option>
-                </>
-              )}
+            <label className="label">Style Direction</label>
+            <select
+              className="select-field text-sm"
+              value={selectedStyle}
+              onChange={e => setSelectedStyle(e.target.value)}
+            >
+              {roomStyles.map(s => (
+                <option key={s.id} value={s.id}>{capitalizeFirst(s.name)}</option>
+              ))}
             </select>
           </div>
           <div>
-            <label className="label">Budget Level</label>
-            <select className="select-field" value={budgetLevel} onChange={e => setBudgetLevel(e.target.value)}>
-              <option value="low">Budget</option>
-              <option value="mid">Standard</option>
-              <option value="high">Premium</option>
+            <label className="label">Finish Tier</label>
+            <select
+              className="select-field text-sm"
+              value={budgetLevel}
+              onChange={e => setBudgetLevel(e.target.value)}
+            >
+              <option value="low">Budget (0.7×)</option>
+              <option value="mid">Standard (1.0×)</option>
+              <option value="high">Premium (1.5×)</option>
             </select>
           </div>
           <div>
             <label className="label">Room Area (m²)</label>
-            <input type="number" className="input-field" value={areaSqm} onChange={e => setAreaSqm(parseInt(e.target.value) || 20)} />
+            <input
+              type="number"
+              min="5"
+              className="input-field text-sm font-mono tabular-nums"
+              value={areaSqm}
+              onChange={e => setAreaSqm(Math.max(5, parseInt(e.target.value, 10) || 20))}
+            />
           </div>
         </div>
-        <button className="btn-primary mt-4" onClick={handleAnalyze} disabled={loading}>
-          {loading ? 'Analyzing...' : '🎨 Get Design Suggestions'}
-        </button>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-surface-100">
+          <button type="button" className="btn-primary text-sm" onClick={handleAnalyze} disabled={loading}>
+            {loading ? 'Updating...' : 'Recalculate Estimate'}
+          </button>
+
+          {suggestion && projects.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className="select-field text-sm w-56"
+                value={targetProject}
+                onChange={e => setTargetProject(e.target.value)}
+              >
+                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button
+                type="button"
+                className="btn-secondary text-sm whitespace-nowrap shrink-0"
+                disabled={addingToBoq}
+                onClick={handleAddToProject}
+              >
+                {addingToBoq ? 'Adding...' : 'Add Estimate to BOQ'}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Results */}
       {suggestion && (
         <div className="space-y-6">
-          {/* Style Overview */}
-          <div className="card bg-gradient-to-br from-purple-50 to-pink-50">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="badge bg-purple-100 text-purple-700 mb-2">{suggestion.selected_style.replace(/_/g, ' ')}</div>
-                <h3 className="text-xl font-bold text-surface-900">{capitalizeFirst(suggestion.room_type)} Design</h3>
-                <p className="text-surface-600 mt-2">{suggestion.description}</p>
+          <div className="bg-white rounded-xl border border-surface-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-xs font-medium text-surface-500">
+                {capitalizeFirst(suggestion.selected_style)} · {capitalizeFirst(budgetLevel)} tier · {areaSqm} m²
               </div>
-              <div className="text-right">
-                <div className="text-xs text-surface-500">Estimated Cost</div>
-                <div className="text-3xl font-bold text-purple-600">{formatKES(suggestion.estimated_cost_kes)}</div>
+              <h2 className="text-xl font-bold text-surface-900 mt-1">
+                {capitalizeFirst(suggestion.room_type)} Specification
+              </h2>
+              <p className="text-sm text-surface-600 mt-1 max-w-2xl">{suggestion.description}</p>
+            </div>
+            <div className="sm:text-right shrink-0">
+              <div className="text-xs text-surface-500">Estimated Fit-Out</div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-primary-700 mt-0.5">
+                {formatKES(suggestion.estimated_cost_kes)}
               </div>
             </div>
           </div>
 
-          {/* Color Palette */}
-          <div className="card">
-            <h3 className="font-semibold text-surface-800 mb-4">Color Palette</h3>
-            <div className="flex gap-3">
-              {suggestion.colors.map((color, i) => (
-                <div key={i} className="text-center">
-                  <div className="w-16 h-16 rounded-xl shadow-md border border-surface-200" style={{ backgroundColor: color }} />
-                  <div className="text-xs text-surface-400 mt-2 font-mono">{color}</div>
-                </div>
-              ))}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-xl border border-surface-200 p-6">
+              <h3 className="text-base font-semibold text-surface-900 mb-1">Color Palette</h3>
+              <p className="text-xs text-surface-500 mb-4">Click any swatch to copy the hex code.</p>
+              <div className="grid grid-cols-5 gap-3">
+                {suggestion.colors.map((color, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => copyColor(color)}
+                    className="text-center group focus:outline-none"
+                  >
+                    <div
+                      className="w-full aspect-square rounded-lg border border-surface-200 group-hover:scale-105 transition-transform"
+                      style={{ backgroundColor: color }}
+                    />
+                    <div className="text-[11px] text-surface-600 mt-2 font-mono">{color}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-surface-200 p-6">
+              <h3 className="text-base font-semibold text-surface-900 mb-4">Recommended Finishes</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {suggestion.materials.map((material, i) => (
+                  <div key={i} className="border border-surface-200 rounded-lg p-3 text-sm font-medium text-surface-800 bg-surface-50">
+                    {material}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Materials */}
-          <div className="card">
-            <h3 className="font-semibold text-surface-800 mb-4">Recommended Materials</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {suggestion.materials.map((material, i) => (
-                <div key={i} className="bg-surface-50 rounded-lg p-3 text-center">
-                  <div className="text-sm font-medium text-surface-700">{material}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Furniture */}
-          <div className="card">
-            <h3 className="font-semibold text-surface-800 mb-4">Furniture Suggestions</h3>
+          <div className="bg-white rounded-xl border border-surface-200 p-6">
+            <h3 className="text-base font-semibold text-surface-900 mb-4">Local Furniture & Fixtures</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {suggestion.furniture.map((item, i) => (
-                <div key={i} className="border border-surface-200 rounded-xl p-4">
-                  <h4 className="font-medium text-surface-900">{item.name}</h4>
-                  <p className="text-sm text-surface-500 mt-1">{item.description}</p>
-                  <div className="flex items-center justify-between mt-3">
+                <div key={i} className="border border-surface-200 rounded-lg p-4 flex flex-col justify-between">
+                  <div>
+                    <h4 className="font-semibold text-surface-900">{item.name}</h4>
+                    <p className="text-sm text-surface-500 mt-1">{item.description}</p>
+                  </div>
+                  <div className="flex items-end justify-between mt-4 pt-3 border-t border-surface-100">
                     <div>
                       <div className="text-xs text-surface-400">Price Range</div>
-                      <div className="font-semibold text-primary-600">{item.price_range}</div>
+                      <div className="font-mono text-sm font-semibold text-primary-700">{item.price_range}</div>
                     </div>
                     <div className="text-right">
                       <div className="text-xs text-surface-400">Supplier</div>
-                      <div className="text-sm text-surface-600">{item.supplier}</div>
+                      <div className="text-xs font-medium text-surface-700">{item.supplier}</div>
                     </div>
                   </div>
                 </div>
@@ -161,15 +276,11 @@ export default function InteriorDesign() {
             </div>
           </div>
 
-          {/* Tips */}
-          <div className="card bg-green-50">
-            <h3 className="font-semibold text-surface-800 mb-3">Kenya-Specific Tips</h3>
-            <ul className="space-y-2">
+          <div className="bg-white rounded-xl border border-surface-200 p-6">
+            <h3 className="text-base font-semibold text-surface-900 mb-3">Design Notes for Kenya</h3>
+            <ul className="space-y-2 text-sm text-surface-600 list-disc pl-5">
               {suggestion.tips.map((tip, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm text-surface-600">
-                  <span className="text-green-500 mt-0.5">✓</span>
-                  {tip}
-                </li>
+                <li key={i}>{tip}</li>
               ))}
             </ul>
           </div>

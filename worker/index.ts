@@ -8,11 +8,12 @@ import { structuralRoutes } from './routes/structural';
 import { energyRoutes } from './routes/energy';
 import { interiorRoutes } from './routes/interior';
 import { countiesRoutes } from './routes/counties';
-import { ensureSeeded } from './db';
+import { insightsRoutes } from './routes/insights';
+import { D1Database, ensureSeeded } from './db';
 
 export type Bindings = {
   DB: D1Database;
-  ASSETS: Fetcher;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
   ENVIRONMENT: string;
 };
 
@@ -41,6 +42,7 @@ app.route('/api/structural', structuralRoutes);
 app.route('/api/energy', energyRoutes);
 app.route('/api/interior', interiorRoutes);
 app.route('/api/counties', countiesRoutes);
+app.route('/api/insights', insightsRoutes);
 
 app.get('/api/health', async (c) => {
   const db = c.env.DB;
@@ -54,7 +56,10 @@ app.get('/api/health', async (c) => {
 });
 
 app.get('*', async (c) => {
-  return c.env.ASSETS.fetch(c.req.raw);
+  if (c.env.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.json({ error: 'Not found' }, 404);
 });
 
 export default app;
