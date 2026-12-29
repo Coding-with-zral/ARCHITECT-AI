@@ -4,10 +4,10 @@ import { existsSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import apiApp from './worker/index';
-import { D1Database, D1PreparedStatement, D1Result, ensureSeeded } from './worker/db';
+import { D1Database, D1PreparedStatement, D1Result, initializeLocalDatabase } from './worker/db';
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 const IS_PROD = process.env.NODE_ENV === 'production';
 const DIST_DIR = resolve(process.cwd(), 'dist');
 
@@ -100,7 +100,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<b
   const safePath = urlPath.replace(/^\/+/, '');
   const candidate = resolve(DIST_DIR, safePath);
 
-  if (!candidate.startsWith(DIST_DIR)) {
+  if (candidate !== DIST_DIR && !candidate.startsWith(`${DIST_DIR}/`)) {
     res.writeHead(403);
     res.end('Forbidden');
     return true;
@@ -129,12 +129,13 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<b
 
 async function start() {
   const db = await createSqliteD1Adapter();
-  await ensureSeeded(db);
+  await initializeLocalDatabase(db, !IS_PROD && process.env.ARCHITECT_SAMPLE_DATA === 'true');
 
   const apiListener = getRequestListener((request) =>
     apiApp.fetch(request, {
       DB: db,
       ENVIRONMENT: IS_PROD ? 'production' : 'development',
+      ARCHITECT_ADMIN_TOKEN: process.env.ARCHITECT_ADMIN_TOKEN,
     })
   );
 
@@ -151,7 +152,7 @@ async function start() {
   const server = createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
-    if (urlPath.startsWith('/api')) {
+    if (urlPath === '/api' || urlPath.startsWith('/api/')) {
       return apiListener(req, res);
     }
 

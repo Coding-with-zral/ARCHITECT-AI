@@ -21,9 +21,7 @@ export interface D1Database {
 
 export type Bindings = { DB: D1Database };
 
-let seeded = false;
-
-const SCHEMA = [
+export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
     project_type TEXT NOT NULL DEFAULT 'residential', status TEXT NOT NULL DEFAULT 'draft',
@@ -61,19 +59,14 @@ const SCHEMA = [
   )`,
 ];
 
-export async function ensureSeeded(db: D1Database): Promise<void> {
-  if (seeded) return;
-
-  for (const sql of SCHEMA) {
-    try { await db.prepare(sql).run(); } catch (e) { console.error('Schema error:', e); }
+// Only used by the standalone Node server with its private, in-memory database.
+// Never call this from the deployed Worker or against a production D1 database.
+export async function initializeLocalDatabase(db: D1Database, includeDemoData = false): Promise<void> {
+  for (const sql of SCHEMA) await db.prepare(sql).run();
+  if (includeDemoData) {
+    await seedMaterials(db);
+    await seedProjects(db);
   }
-
-  const count = await db.prepare('SELECT COUNT(*) as c FROM materials').first();
-  if (Number(count?.c) > 0) { seeded = true; return; }
-
-  await seedMaterials(db);
-  await seedProjects(db);
-  seeded = true;
 }
 
 export function uid(): string { return crypto.randomUUID(); }

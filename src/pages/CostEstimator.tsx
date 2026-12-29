@@ -200,11 +200,11 @@ export default function CostEstimator() {
   const [regenerating, setRegenerating] = useState(false);
 
   const handleRegenerateBoq = async () => {
-    if (!selectedProject) return;
+    if (!selectedProject || !window.confirm('Replace the selected project’s existing cost and structural estimates? This cannot be undone in the app.')) return;
     setRegenerating(true);
     setError(null);
     try {
-      await api.insights.recalculate({ project_id: selectedProject, include_costs: true, include_plans: false });
+      await api.insights.recalculate({ project_id: selectedProject, confirm_replace: true, include_costs: true, include_plans: false });
       await reloadCosts(selectedProject);
       notify('BOQ recalculated from live county cost & soil benchmarks');
     } catch {
