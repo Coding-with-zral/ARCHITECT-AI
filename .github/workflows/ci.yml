@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run lint
-      - run: npm test -- --maxWorkers=2 --minWorkers=1
+      - run: npm test -- --maxWorkers=2
       - run: npm run build
       - run: ./node_modules/.bin/wrangler deploy --dry-run
         env:
