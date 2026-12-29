@@ -172,10 +172,14 @@ insightsRoutes.get('/', async (c) => {
 insightsRoutes.post('/recalculate', async (c) => {
   const db = c.env.DB;
   const body = await c.req.json().catch(() => null) as { project_id?: string; include_costs?: boolean; include_plans?: boolean; confirm_replace?: boolean } | null;
-  if (!body || typeof body.project_id !== 'string' || !body.project_id.trim() || body.project_id.length > 128 || body.confirm_replace !== true) {
-    return c.json({ error: 'A single project and explicit replacement confirmation are required; bulk recalculation is disabled' }, 400);
+  if (!body || body.confirm_replace !== true || (body.project_id !== undefined && (typeof body.project_id !== 'string' || !body.project_id.trim() || body.project_id.length > 128))) {
+    return c.json({ error: 'Explicit confirmation is required for sample replacement' }, 400);
   }
-  const targetProjects = (await db.prepare('SELECT * FROM projects WHERE id=?').bind(body.project_id).all()).results as any[];
+  // This route is bundled only into the browser-local in-memory demo. Bound the local bulk action.
+  const targetProjects = body.project_id
+    ? (await db.prepare('SELECT * FROM projects WHERE id=?').bind(body.project_id).all()).results as any[]
+    : (await db.prepare('SELECT * FROM projects LIMIT 51').all()).results as any[];
+  if (targetProjects.length > 50) return c.json({ error: 'Re-analyze at most 50 sample projects at a time' }, 400);
   if (targetProjects.length === 0) return c.json({ error: 'No matching project found' }, 404);
 
   const includeCosts = body.include_costs === true;

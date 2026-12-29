@@ -1,20 +1,11 @@
 name = "architect"
-main = "worker/index.ts"
+main = "worker/public-demo.ts"
 compatibility_date = "2024-01-01"
-
-[vars]
-ENVIRONMENT = "production"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "architect-ai-db"
-database_id = "9ac7cc26-4a52-48ff-9991-b4a997400914"
+workers_dev = true
 
 [assets]
 directory = "./dist"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "single-page-application"
-
-# API paths must always reach the authorization middleware before SPA fallback.
 run_worker_first = ["/api", "/api/*"]

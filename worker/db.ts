@@ -59,8 +59,8 @@ export const SCHEMA = [
   )`,
 ];
 
-// Only used by the standalone Node server with its private, in-memory database.
-// Never call this from the deployed Worker or against a production D1 database.
+// Only used to initialize the browser-private in-memory sample database.
+// Never call this from a deployed Worker or against any hosted database.
 export async function initializeLocalDatabase(db: D1Database, includeDemoData = false): Promise<void> {
   for (const sql of SCHEMA) await db.prepare(sql).run();
   if (includeDemoData) {

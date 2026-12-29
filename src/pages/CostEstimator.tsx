@@ -206,7 +206,7 @@ export default function CostEstimator() {
     try {
       await api.insights.recalculate({ project_id: selectedProject, confirm_replace: true, include_costs: true, include_plans: false });
       await reloadCosts(selectedProject);
-      notify('BOQ recalculated from live county cost & soil benchmarks');
+      notify('BOQ recalculated from illustrative county cost & soil benchmarks');
     } catch {
       setError('Failed to regenerate BOQ from county model');
     } finally {

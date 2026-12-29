@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { api } from '../utils/api';
 import { formatKES, capitalizeFirst } from '../utils/formatters';
+import { useToast } from '../components/Toast';
 
 interface Stats {
   total_projects: number;
@@ -56,10 +57,12 @@ interface ProjectSummary {
 const PIE_COLORS = ['#0284c7', '#16a34a', '#ea580c', '#6366f1', '#d97706', '#0891b2'];
 
 export default function Dashboard() {
+  const { notify } = useToast();
   const [stats, setStats] = useState<Stats | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [insights, setInsights] = useState<InsightsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recalculating, setRecalculating] = useState(false);
 
   useEffect(() => {
     load();
@@ -75,6 +78,20 @@ export default function Dashboard() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+  };
+
+  const handleRecalculateAll = async () => {
+    if (!window.confirm('Re-analyze these fictional projects in this tab? This replaces the sample calculations.')) return;
+    setRecalculating(true);
+    try {
+      const res = await api.insights.recalculate({ confirm_replace: true, include_costs: true, include_plans: true });
+      notify(`Re-analyzed ${res.recalculated_projects} projects using county benchmarks`);
+      load();
+    } catch {
+      notify('Failed to recalculate portfolio', 'error');
+    } finally {
+      setRecalculating(false);
+    }
   };
 
   if (loading) return <LoadingSkeleton />;
@@ -109,6 +126,14 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            className="btn-secondary text-sm whitespace-nowrap shrink-0"
+            disabled={recalculating}
+            onClick={handleRecalculateAll}
+          >
+            {recalculating ? 'Analyzing...' : 'Re-analyze All'}
+          </button>
           <Link to="/counties" className="btn-secondary text-sm whitespace-nowrap shrink-0">
             County Benchmarks
           </Link>

@@ -1,24 +1,7 @@
 services:
-  app:
+  demo:
     build:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "127.0.0.1:8787:8787"
-      - "127.0.0.1:5173:5173"
-    environment:
-      - ARCHITECT_ADMIN_TOKEN=${ARCHITECT_ADMIN_TOKEN:-}
-    volumes:
-      - ./src:/app/src
-      - ./worker:/app/worker
-    command: >
-      sh -c "npx wrangler dev --local --host 0.0.0.0 --port 8787 & 
-             npx vite --host 0.0.0.0 --port 5173"
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8787/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  # Local D1 emulation (no Cloudflare needed for local dev)
-  # Uses miniflare which is bundled with wrangler
+      - "127.0.0.1:8080:80"

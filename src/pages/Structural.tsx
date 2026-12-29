@@ -168,7 +168,7 @@ export default function Structural() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-surface-900 tracking-tight">Structural Analysis</h1>
           <p className="text-surface-500 mt-1 text-sm">
-            County geotechnical profiles, KS building code checks, and custom engineering notes.
+            Illustrative county geotechnical profiles, sample code references, and demo engineering notes.
           </p>
         </div>
         <button
@@ -262,7 +262,7 @@ export default function Structural() {
           <div className="bg-white rounded-xl border border-surface-200 p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-semibold text-surface-900">
-                Compliance Checklist & Notes ({completedCount}/{suggestions.length} verified)
+                Illustrative Checklist & Notes ({completedCount}/{suggestions.length} marked)
               </h2>
             </div>
 

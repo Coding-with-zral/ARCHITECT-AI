@@ -1,14 +1,7 @@
-const BASE = '/api';
-let ownerToken = '';
-
-export async function unlockWorkspace(token: string) {
-  ownerToken = token;
-  try { await fetchJson('/access'); } catch (e) { ownerToken = ''; throw e; }
-}
-export function lockWorkspace() { ownerToken = ''; }
+import { demoRequest } from './demoDatabase';
 
 async function fetchJson<T>(url: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${url}`, { ...opts, cache: 'no-store', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` } });
+  const res = await demoRequest(url, opts);
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e as any).error || `HTTP ${res.status}`); }
   if (res.status === 204) return undefined as T;
   return res.json();
@@ -64,7 +57,7 @@ export const api = {
   counties: { list: () => fetchJson<any[]>('/counties') },
   insights: {
     summary: () => fetchJson<any>('/insights'),
-    recalculate: (payload: { project_id: string; confirm_replace: true; include_costs?: boolean; include_plans?: boolean }) =>
+    recalculate: (payload: { project_id?: string; confirm_replace: true; include_costs?: boolean; include_plans?: boolean }) =>
       fetchJson<any>('/insights/recalculate', { method: 'POST', body: JSON.stringify(payload) }),
   },
 };

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import Sidebar, { NAV_ITEMS } from './Sidebar';
 
-export default function Layout({ onLogout }: { onLogout: () => void }) {
+export default function Layout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -41,7 +41,7 @@ export default function Layout({ onLogout }: { onLogout: () => void }) {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button type="button" onClick={onLogout} className="btn-secondary text-xs">Lock</button>
+            <button type="button" onClick={() => { if (window.confirm('Reset all demo changes in this tab?')) window.location.reload(); }} className="btn-secondary text-xs">Reset demo</button>
             <Link to="/projects?new=1" className="btn-primary text-xs sm:text-sm py-2 px-4 whitespace-nowrap shrink-0">
               New Project
             </Link>
@@ -49,6 +49,9 @@ export default function Layout({ onLogout }: { onLogout: () => void }) {
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto">
+          <aside role="note" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>Public sample-data demo.</strong> All projects are fictional. Edits stay in this browser tab and reset when you refresh. Do not enter personal or client information. Cost, energy, and structural calculations are illustrative only, not professional design or construction advice. No live AI, payments, or hosted database.
+          </aside>
           <Outlet />
         </main>
       </div>
