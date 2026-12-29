@@ -1,0 +1,27 @@
+name: Verify ArchitectAI
+on:
+  pull_request:
+    branches: [master, update_worker_name_to_architectbuild]
+  push:
+    branches: [master, update_worker_name_to_architectbuild]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test -- --maxWorkers=2
+      - run: npm run build
+      - run: ./node_modules/.bin/wrangler deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'

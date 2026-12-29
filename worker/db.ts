@@ -1,11 +1,27 @@
 import { MATERIALS_DATA } from './data/materials';
 import { PROJECTS_DATA } from './data/projects';
+import { computeCostItems, computeEnergyRating, computeStructuralSuggestions, generateFloorRooms } from './analytics';
+
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
+}
 
 export type Bindings = { DB: D1Database };
 
-let seeded = false;
-
-const SCHEMA = [
+export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
     project_type TEXT NOT NULL DEFAULT 'residential', status TEXT NOT NULL DEFAULT 'draft',
@@ -43,22 +59,17 @@ const SCHEMA = [
   )`,
 ];
 
-export async function ensureSeeded(db: D1Database): Promise<void> {
-  if (seeded) return;
-
-  for (const sql of SCHEMA) {
-    try { await db.prepare(sql).run(); } catch (e) { console.error('Schema error:', e); }
+// Only used by the standalone Node server with its private, in-memory database.
+// Never call this from the deployed Worker or against a production D1 database.
+export async function initializeLocalDatabase(db: D1Database, includeDemoData = false): Promise<void> {
+  for (const sql of SCHEMA) await db.prepare(sql).run();
+  if (includeDemoData) {
+    await seedMaterials(db);
+    await seedProjects(db);
   }
-
-  const count = await db.prepare('SELECT COUNT(*) as c FROM materials').first();
-  if (Number(count?.c) > 0) { seeded = true; return; }
-
-  await seedMaterials(db);
-  await seedProjects(db);
-  seeded = true;
 }
 
-function uid(): string { return crypto.randomUUID(); }
+export function uid(): string { return crypto.randomUUID(); }
 
 async function seedMaterials(db: D1Database) {
   const stmt = db.prepare('INSERT INTO materials (id,name,category,unit,unit_price_kes,supplier,location,in_stock,eco_friendly,thermal_rating,durability_years,description) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -76,38 +87,39 @@ async function seedProjects(db: D1Database) {
 
   for (const p of PROJECTS_DATA) {
     const pid = uid();
-    const batch: D1PreparedStatement[] = [pStmt.bind(pid, ...p)];
-    const area = Number(p[6]); const floors = Number(p[7]); const pt = String(p[2]); const baths = Number(p[9]); const county = String(p[5]);
-    for (let f = 0; f < floors; f++) {
-      batch.push(fpStmt.bind(uid(), pid, f + 1, floors === 1 ? 'Ground Floor' : `Floor ${f + 1}`, '[]', area / floors));
+    const area = Number(p[6]);
+    const floors = Number(p[7]);
+    const pt = String(p[2]);
+    const beds = Number(p[8]);
+    const baths = Number(p[9]);
+    const county = String(p[5]);
+    const budget = Number(p[10]);
+
+    const autoCosts = computeCostItems(pt, county, area, floors, baths);
+    const autoEnergy = computeEnergyRating(area, floors, beds, county, pt);
+    const rowCopy = [...p];
+    // Keep realistic county-driven cost and preserve intentional variance for analysis
+    rowCopy[11] = Number(p[11]) || autoCosts.reduce((s, c) => s + c[5], 0);
+    rowCopy[12] = rowCopy[12] || autoEnergy.rating;
+
+    const batch: D1PreparedStatement[] = [pStmt.bind(pid, ...rowCopy)];
+    const floorCap = Math.min(floors, 8);
+    for (let f = 1; f <= floorCap; f++) {
+      const rooms = generateFloorRooms(pt, f, floorCap, area / floorCap, beds, baths, pid.slice(0, 6));
+      const floorTotal = Math.round(rooms.reduce((s, r) => s + r.area_sqm, 0) * 10) / 10;
+      batch.push(fpStmt.bind(uid(), pid, f, floorCap === 1 ? 'Ground Floor' : `Floor ${f}`, JSON.stringify(rooms), floorTotal));
     }
-    for (const c of genCosts(pt, area, baths)) batch.push(cStmt.bind(uid(), pid, ...c));
-    for (const s of genStructural(county, floors, area)) batch.push(sStmt.bind(uid(), pid, ...s));
+    for (const c of autoCosts) batch.push(cStmt.bind(uid(), pid, ...c));
+    for (const s of computeStructuralSuggestions(county, floors, area)) batch.push(sStmt.bind(uid(), pid, ...s));
     try { await db.batch(batch); } catch (e) { console.error('Seed project error:', e); }
+    void budget;
   }
 }
 
-function genCosts(pt: string, area: number, baths: number): [string, string, number, string, number, number, string, string][] {
-  return [
-    ['foundation', 'Foundation & Footings', area * 0.3, 'm3', 8500, Math.round(area * 0.3 * 8500), 'Various', 'Excavation and concrete'],
-    ['walls', 'Block Walling', area * 1.8, 'm2', 1800, Math.round(area * 1.8 * 1800), 'Various', 'Machine cut stones'],
-    ['roofing', 'Roofing System', area * 0.9, 'm2', 3500, Math.round(area * 0.9 * 3500), 'Mabati Rolling Mills', 'Colorbond'],
-    ['flooring', 'Floor Finishes', area, 'm2', 2500, Math.round(area * 2500), 'Tile Centre Kenya', 'Ceramic tiles'],
-    ['plumbing', 'Plumbing Works', baths + 1, 'points', 85000, (baths + 1) * 85000, 'Various', 'Pipes and fixtures'],
-    ['electrical', 'Electrical Works', area * 0.5, 'points', 3500, Math.round(area * 0.5 * 3500), 'Various', 'Wiring and DB'],
-    ['finishing', 'Painting', area * 3, 'm2', 450, Math.round(area * 3 * 450), 'Kansai Paints', 'Primer + 2 coats'],
-    ['labor', 'Construction Labor', area, 'm2', pt === 'commercial' ? 14000 : 10000, Math.round(area * (pt === 'commercial' ? 14000 : 10000)), 'Contractor', 'Skilled labor'],
-    ['permits', 'Building Permits', 1, 'lot', 150000, 150000, 'County Government', 'Plan approval'],
-    ['landscaping', 'Landscaping', area * 0.3, 'm2', 1200, Math.round(area * 0.3 * 1200), 'Various', 'Driveway, garden'],
-  ];
+export function genCosts(pt: string, area: number, baths: number, county = 'Nairobi', floors = 1): [string, string, number, string, number, number, string, string][] {
+  return computeCostItems(pt, county, area, floors, baths);
 }
 
-function genStructural(county: string, floors: number, area: number): [string, string, string, string, number, string][] {
-  return [
-    ['Foundation', 'Foundation Type', county === 'Mombasa' ? 'Coastal soils: deep pad or pile foundations.' : 'Strip foundation suitable for this area.', floors > 2 ? 'high' : 'medium', area * 2000, 'KS 1209:2020'],
-    ['Structural Frame', 'Frame System', floors >= 3 ? 'RC frame with shear walls. Min C30 concrete.' : 'Load-bearing masonry with ring beam.', floors >= 3 ? 'critical' : 'medium', floors >= 3 ? 2500000 : 500000, 'KS 1207:2020'],
-    ['Seismic', 'Seismic Compliance', 'Zone 2A. Ductile detailing required.', 'medium', 800000, 'KS 1208:2020'],
-    ['Drainage', 'Drainage & Waterproofing', 'Perimeter drainage for rainy seasons.', 'high', 450000, 'KS 1212:2020'],
-    ['Wind', 'Wind Load', (county === 'Mombasa' || county === 'Kilifi') ? 'Coastal: 150km/h design speed.' : 'Standard inland wind loads.', county === 'Mombasa' ? 'high' : 'low', 350000, 'KS 1206:2020'],
-  ];
+export function genStructural(county: string, floors: number, area: number): [string, string, string, string, number, string][] {
+  return computeStructuralSuggestions(county, floors, area);
 }
