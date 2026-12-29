@@ -171,17 +171,15 @@ insightsRoutes.get('/', async (c) => {
 // Recalculate floor plans, county-adjusted BOQ, structural notes, and energy rating automatically
 insightsRoutes.post('/recalculate', async (c) => {
   const db = c.env.DB;
-  const body = await c.req.json().catch(() => ({})) as { project_id?: string; include_costs?: boolean; include_plans?: boolean };
-  const targetProjects = body.project_id
-    ? ((await db.prepare('SELECT * FROM projects WHERE id=?').bind(body.project_id).all()).results as any[])
-    : ((await db.prepare('SELECT * FROM projects').all()).results as any[]);
-
-  if (targetProjects.length === 0) {
-    return c.json({ error: 'No matching projects found' }, 404);
+  const body = await c.req.json().catch(() => null) as { project_id?: string; include_costs?: boolean; include_plans?: boolean; confirm_replace?: boolean } | null;
+  if (!body || typeof body.project_id !== 'string' || !body.project_id.trim() || body.project_id.length > 128 || body.confirm_replace !== true) {
+    return c.json({ error: 'A single project and explicit replacement confirmation are required; bulk recalculation is disabled' }, 400);
   }
+  const targetProjects = (await db.prepare('SELECT * FROM projects WHERE id=?').bind(body.project_id).all()).results as any[];
+  if (targetProjects.length === 0) return c.json({ error: 'No matching project found' }, 404);
 
-  const includeCosts = body.include_costs !== false;
-  const includePlans = body.include_plans !== false;
+  const includeCosts = body.include_costs === true;
+  const includePlans = body.include_plans === true;
   let updatedCount = 0;
 
   for (const p of targetProjects) {

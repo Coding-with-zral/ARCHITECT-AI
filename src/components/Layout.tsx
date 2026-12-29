@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import Sidebar, { NAV_ITEMS } from './Sidebar';
 
-export default function Layout() {
+export default function Layout({ onLogout }: { onLogout: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -41,6 +41,7 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <button type="button" onClick={onLogout} className="btn-secondary text-xs">Lock</button>
             <Link to="/projects?new=1" className="btn-primary text-xs sm:text-sm py-2 px-4 whitespace-nowrap shrink-0">
               New Project
             </Link>
